@@ -4,20 +4,24 @@ import { collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc } from 'fireb
 import './App.css';
 
 function App() {
-  // Agora o app inicia na tela 'home'
   const [telaAtual, setTelaAtual] = useState('home');
   const [listas, setListas] = useState([]);
   const [itens, setItens] = useState([]);
   const [listaSelecionada, setListaSelecionada] = useState(null);
 
+  // CONTROLE DA BARRA LATERAL
   const [menuAberto, setMenuAberto] = useState(true);
 
+  // Buscas
+  const [buscaCasa, setBuscaCasa] = useState('');
+  const [buscaMercado, setBuscaMercado] = useState('');
+
+  // Form states
   const [nome, setNome] = useState('');
   const [link, setLink] = useState('');
   const [categoria, setCategoria] = useState('');
   const [prioridade, setPrioridade] = useState('Média');
   const [listaIdDestino, setListaIdDestino] = useState('');
-  const [novaListaNome, setNovaListaNome] = useState('');
 
   useEffect(() => {
     const unsubListas = onSnapshot(collection(db, "listas"), (snapshot) => {
@@ -31,11 +35,11 @@ function App() {
     return () => { unsubListas(); unsubItens(); };
   }, []);
 
-  const handleCriarLista = async (e) => {
-    e.preventDefault();
-    if (!novaListaNome.trim()) return;
-    await addDoc(collection(db, "listas"), { nome: novaListaNome, dataCriacao: new Date() });
-    setNovaListaNome('');
+  const handleNovaLista = async (tipo) => {
+    const nomeLista = window.prompt(`Digite o nome da nova lista de ${tipo === 'casa' ? 'Casa' : 'Mercado'}:`);
+    if (nomeLista && nomeLista.trim() !== '') {
+      await addDoc(collection(db, "listas"), { nome: nomeLista, tipo: tipo, dataCriacao: new Date() });
+    }
   };
 
   const handleSalvarProduto = async (e) => {
@@ -46,9 +50,14 @@ function App() {
         nome, link, categoria, prioridade, listaId: listaIdDestino, comprado: false, dataCriacao: new Date()
       });
       alert("Produto adicionado com sucesso!");
-      setNome(''); setLink(''); setCategoria(''); setPrioridade('Média');
-      setTelaAtual('listas');
+      limparFormulario();
+      const listaEscolhida = listas.find(l => l.id === listaIdDestino);
+      setTelaAtual(listaEscolhida?.tipo === 'mercado' ? 'mercado' : 'listas');
     } catch (error) { console.error(error); }
+  };
+
+  const limparFormulario = () => {
+    setNome(''); setLink(''); setCategoria(''); setPrioridade('Média'); setListaIdDestino('');
   };
 
   const toggleComprado = async (id, statusAtual) => {
@@ -60,136 +69,194 @@ function App() {
   };
 
   const itensDaListaSelecionada = itens.filter(item => item.listaId === listaSelecionada?.id);
-  
-  // Contadores para a tela Home
   const totalComprados = itens.filter(i => i.comprado).length;
+
+  const listasCasa = listas.filter(l => l.tipo !== 'mercado');
+  const listasMercado = listas.filter(l => l.tipo === 'mercado');
+
+  const listasCasaFiltradas = listasCasa.filter(l => l.nome.toLowerCase().includes(buscaCasa.toLowerCase()));
+  const listasMercadoFiltradas = listasMercado.filter(l => l.nome.toLowerCase().includes(buscaMercado.toLowerCase()));
+
+  const getIconeCasa = (nomeLista) => {
+    const n = nomeLista.toLowerCase();
+    if (n.includes('cozinha')) return '🍳';
+    if (n.includes('segurança')) return '🛡️';
+    if (n.includes('sala')) return '🛋️';
+    if (n.includes('quarto')) return '🛏️';
+    if (n.includes('escritório') || n.includes('office')) return '💻';
+    return '🏠';
+  };
 
   return (
     <div className="app-layout">
-      {/* BARRA LATERAL */}
+      {/* SIDEBAR EXPANSÍVEL */}
       <aside className={`sidebar ${menuAberto ? 'aberta' : 'fechada'}`}>
-        {/* O Logo agora é um botão para voltar à Home */}
-        <div className="sidebar-header" onClick={() => { setTelaAtual('home'); setListaSelecionada(null); }}>
-          <h1>{menuAberto ? '🛒 Lista_Compras' : '🛒'}</h1>
+        <div className="sidebar-logo" onClick={() => { setTelaAtual('home'); setListaSelecionada(null); }}>
+          🛒 {menuAberto && <span style={{fontSize: '1.2rem', fontWeight: 'bold', marginLeft: '10px'}}>Lista_Compras</span>}
         </div>
         
         <div className="menu-items">
-          <button 
-            className={telaAtual === 'listas' ? 'active' : ''} 
-            onClick={() => { setTelaAtual('listas'); setListaSelecionada(null); }}
-            title="Minhas Listas"
-          >
-            <span className="icon">📁</span> 
-            {menuAberto && <span className="texto-menu">Minhas Listas</span>}
+          <button className={telaAtual === 'home' ? 'active' : ''} onClick={() => { setTelaAtual('home'); setListaSelecionada(null); }} title="Home">
+            🏠 {menuAberto && <span className="menu-texto">Início</span>}
           </button>
-          
-          <button 
-            className={telaAtual === 'adicionar' ? 'active' : ''} 
-            onClick={() => setTelaAtual('adicionar')}
-            title="Adicionar Produto"
-          >
-            <span className="icon">➕</span>
-            {menuAberto && <span className="texto-menu">Adicionar Produto</span>}
+          <button className={telaAtual === 'listas' || telaAtual === 'mercado' ? 'active' : ''} onClick={() => { setTelaAtual('listas'); setListaSelecionada(null); }} title="Minhas Listas">
+            📁 {menuAberto && <span className="menu-texto">Minhas Listas</span>}
+          </button>
+          <button className={telaAtual === 'adicionar' ? 'active' : ''} onClick={() => setTelaAtual('adicionar')} title="Adicionar Produto">
+            ➕ {menuAberto && <span className="menu-texto">Adicionar Produto</span>}
           </button>
         </div>
 
-        {/* Botão Apenas com a Seta */}
-        <button className="btn-toggle" onClick={() => setMenuAberto(!menuAberto)} title="Recolher/Expandir">
-          {menuAberto ? '◀' : '▶'}
-        </button>
+        <div className="sidebar-bottom">
+          <button title="Configurações">⚙️ {menuAberto && <span className="menu-texto">Ajustes</span>}</button>
+          <button className="btn-ajuda" title="Ajuda">? {menuAberto && <span className="menu-texto">Ajuda</span>}</button>
+          
+          {/* O BOTÃO MÁGICO DE ENCOLHER */}
+          <button className="btn-toggle-sidebar" onClick={() => setMenuAberto(!menuAberto)}>
+            {menuAberto ? '◀ ' : '▶'}
+          </button>
+        </div>
       </aside>
 
-      {/* CONTEÚDO PRINCIPAL (Centralizado) */}
+      {/* CONTEÚDO PRINCIPAL */}
       <main className="main-content">
-        
         <div className="content-wrapper">
-          {/* TELA HOME */}
+          
+          <header className="top-header">
+            <div className="avatar">MV</div>
+          </header>
+
+          {/* HOME */}
           {telaAtual === 'home' && (
             <div className="animate-fade">
-              <div className="home-banner">
-                <h2>Bem-vindo à sua Casa Inteligente 🏡</h2>
-                <p>Organize seus projetos, controle seus orçamentos e acompanhe o que já foi comprado.</p>
+              <span className="breadcrumb">VISÃO GERAL</span>
+              <h2 className="page-title">Sua casa, mais inteligente.</h2>
+              <p className="page-subtitle">Organize compras, compare prioridades e acompanhe tudo em um só lugar.</p>
+
+              <div className="hero-banner">
+                <span className="status-badge"><span className="dot"></span> TUDO ORGANIZADO</span>
+                <h1>Bem-vindo à sua Casa<br/>Inteligente 🏡</h1>
+                <p>Planeje cada ambiente e transforme desejos em conquistas, sem perder nenhum detalhe.</p>
               </div>
 
               <div className="stats-grid">
                 <div className="stat-card">
-                  <span className="stat-icon">📂</span>
+                  <div className="stat-icon blue">📁</div>
                   <div className="stat-info">
-                    <h3>{listas.length}</h3>
-                    <p>Listas Criadas</p>
+                    <h3>{listasCasa.length < 10 ? `0${listasCasa.length}` : listasCasa.length}</h3>
+                    <p>LISTAS DA CASA</p>
                   </div>
                 </div>
                 <div className="stat-card">
-                  <span className="stat-icon">🛍️</span>
+                  <div className="stat-icon purple">🛒</div>
                   <div className="stat-info">
-                    <h3>{itens.length}</h3>
-                    <p>Produtos Desejados</p>
+                    <h3>{listasMercado.length < 10 ? `0${listasMercado.length}` : listasMercado.length}</h3>
+                    <p>LISTAS DE MERCADO</p>
                   </div>
                 </div>
                 <div className="stat-card">
-                  <span className="stat-icon">✅</span>
+                  <div className="stat-icon green">✅</div>
                   <div className="stat-info">
-                    <h3>{totalComprados}</h3>
-                    <p>Já Comprados</p>
+                    <h3>{totalComprados < 10 ? `0${totalComprados}` : totalComprados}</h3>
+                    <p>JÁ COMPRADOS</p>
                   </div>
-                </div>
-              </div>
-
-              <div className="home-actions">
-                <h3>Ações Rápidas</h3>
-                <div className="actions-grid">
-                  <button onClick={() => setTelaAtual('adicionar')} className="action-card">
-                    <span>➕</span>
-                    <h4>Novo Produto</h4>
-                    <p>Adicione um novo item à sua lista de desejos</p>
-                  </button>
-                  <button onClick={() => setTelaAtual('listas')} className="action-card">
-                    <span>📁</span>
-                    <h4>Ver Minhas Listas</h4>
-                    <p>Acesse seus projetos de automação e decoração</p>
-                  </button>
                 </div>
               </div>
             </div>
           )}
 
-          {/* TELA DE LISTAS */}
+          {/* LISTAS DA CASA */}
           {telaAtual === 'listas' && !listaSelecionada && (
             <div className="animate-fade">
-              <h2>Minhas Listas</h2>
-              
-              <form onSubmit={handleCriarLista} className="criar-lista-box">
-                <input 
-                  type="text" 
-                  placeholder="Nome da nova lista (ex: Segurança, Cozinha)" 
-                  value={novaListaNome}
-                  onChange={(e) => setNovaListaNome(e.target.value)}
-                />
-                <button type="submit" className="btn-primary">Criar Lista</button>
-              </form>
+              <span className="breadcrumb">ORGANIZAÇÃO</span>
+              <h2 className="page-title">Minhas listas</h2>
+              <p className="page-subtitle">Busque por uma lista ou crie uma nova.</p>
+
+              <div className="create-bar" style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+                <div className="input-with-icon" style={{ flex: 1, minWidth: '250px' }}>
+                  <span>🔍</span>
+                  <input type="text" placeholder="Buscar lista pelo nome..." value={buscaCasa} onChange={(e) => setBuscaCasa(e.target.value)} />
+                </div>
+                <button onClick={() => handleNovaLista('casa')} className="btn-primary" style={{ whiteSpace: 'nowrap' }}>➕ Nova Lista</button>
+                <button onClick={() => setTelaAtual('mercado')} className="btn-secondary" style={{ whiteSpace: 'nowrap', borderColor: '#9333ea', color: '#c084fc' }}>🛒 Ir para o Mercado</button>
+              </div>
+
+              <div className="lists-header">
+                <p><strong>{listasCasaFiltradas.length} listas</strong> encontradas</p>
+              </div>
 
               <div className="grid-listas">
-                {listas.map(lista => {
-                  const qtdItens = itens.filter(i => i.listaId === lista.id).length;
+                {listasCasaFiltradas.map(lista => {
+                  const itensDaLista = itens.filter(i => i.listaId === lista.id);
+                  const comprados = itensDaLista.filter(i => i.comprado).length;
+                  const progresso = itensDaLista.length === 0 ? 0 : (comprados / itensDaLista.length) * 100;
+
                   return (
                     <div key={lista.id} className="card-lista" onClick={() => { setListaSelecionada(lista); setTelaAtual('detalhes'); }}>
-                      <h3>{lista.nome}</h3>
-                      <p>{qtdItens} {qtdItens === 1 ? 'item' : 'itens'}</p>
+                      <div className="card-lista-top">
+                        <div className="lista-icon-bg">{getIconeCasa(lista.nome)}</div>
+                        <div className="lista-info">
+                          <h3>{lista.nome}</h3>
+                          <p>{itensDaLista.length} {itensDaLista.length === 1 ? 'item' : 'itens'}</p>
+                        </div>
+                        <span className="action-arrow">›</span>
+                      </div>
+                      <div className="progress-bar-container">
+                        <div className="progress-bar" style={{ width: `${progresso}%` }}></div>
+                      </div>
                     </div>
                   );
                 })}
-                {listas.length === 0 && <p className="msg-vazia">Nenhuma lista criada ainda.</p>}
               </div>
             </div>
           )}
 
-          {/* TELA DE DETALHES */}
+          {/* LISTAS DE MERCADO */}
+          {telaAtual === 'mercado' && !listaSelecionada && (
+            <div className="animate-fade">
+              <button className="btn-back" onClick={() => setTelaAtual('listas')}>← Voltar para listas</button>
+              <span className="breadcrumb" style={{color: '#c084fc'}}>SUPERMERCADO</span>
+              <h2 className="page-title">Listas de Mercado</h2>
+              
+              <div className="create-bar" style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+                <div className="input-with-icon" style={{ flex: 1, minWidth: '250px' }}>
+                  <span>🔍</span>
+                  <input type="text" placeholder="Buscar lista de mercado..." value={buscaMercado} onChange={(e) => setBuscaMercado(e.target.value)} />
+                </div>
+                <button onClick={() => handleNovaLista('mercado')} className="btn-primary" style={{ background: '#9333ea', whiteSpace: 'nowrap' }}>➕ Nova Lista</button>
+              </div>
+
+              <div className="grid-listas">
+                {listasMercadoFiltradas.map(lista => {
+                  const itensDaLista = itens.filter(i => i.listaId === lista.id);
+                  const comprados = itensDaLista.filter(i => i.comprado).length;
+                  const progresso = itensDaLista.length === 0 ? 0 : (comprados / itensDaLista.length) * 100;
+
+                  return (
+                    <div key={lista.id} className="card-lista" onClick={() => { setListaSelecionada(lista); setTelaAtual('detalhes'); }} style={{borderLeft: '3px solid #9333ea'}}>
+                      <div className="card-lista-top">
+                        <div className="lista-icon-bg" style={{background: 'rgba(147,51,234,0.1)'}}>🛒</div>
+                        <div className="lista-info">
+                          <h3>{lista.nome}</h3>
+                          <p>{itensDaLista.length} {itensDaLista.length === 1 ? 'item' : 'itens'}</p>
+                        </div>
+                        <span className="action-arrow">›</span>
+                      </div>
+                      <div className="progress-bar-container">
+                        <div className="progress-bar" style={{ width: `${progresso}%`, background: '#9333ea' }}></div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* DETALHES */}
           {telaAtual === 'detalhes' && listaSelecionada && (
             <div className="animate-fade">
-              <button className="btn-voltar" onClick={() => { setTelaAtual('listas'); setListaSelecionada(null); }}>
-                ← Voltar para Listas
-              </button>
-              <h2>Lista: {listaSelecionada.nome}</h2>
+              <button className="btn-back" onClick={() => { setTelaAtual(listaSelecionada.tipo === 'mercado' ? 'mercado' : 'listas'); setListaSelecionada(null); }}>← Voltar</button>
+              <h2 className="page-title">{listaSelecionada.nome}</h2>
               
               <div style={{ marginTop: '2rem' }}>
                 {itensDaListaSelecionada.map(item => (
@@ -200,61 +267,86 @@ function App() {
                       {item.link && <a href={item.link} target="_blank" rel="noreferrer" className="link-produto">Ver produto 🔗</a>}
                     </div>
                     <div className="acoes">
-                      <button onClick={() => toggleComprado(item.id, item.comprado)} title="Marcar como comprado">{item.comprado ? '↩️' : '✅'}</button>
-                      <button onClick={() => deletarItem(item.id)} className="btn-deletar" title="Excluir">🗑️</button>
+                      <button onClick={() => toggleComprado(item.id, item.comprado)}>{item.comprado ? '↩️' : '✅'}</button>
+                      <button onClick={() => deletarItem(item.id)} className="btn-deletar">🗑️</button>
                     </div>
                   </div>
                 ))}
-                {itensDaListaSelecionada.length === 0 && <p className="msg-vazia">Esta lista está vazia.</p>}
               </div>
             </div>
           )}
 
-          {/* TELA DE ADICIONAR PRODUTO */}
+          {/* ADICIONAR */}
           {telaAtual === 'adicionar' && (
             <div className="animate-fade">
-              <h2>Adicionar Novo Produto</h2>
-              <form onSubmit={handleSalvarProduto} className="formulario">
-                <div className="campo-grupo">
-                  <label>Selecione a Lista:</label>
-                  <select value={listaIdDestino} onChange={(e) => setListaIdDestino(e.target.value)} required>
-                    <option value="">-- Escolha uma lista --</option>
-                    {listas.map(lista => (
-                      <option key={lista.id} value={lista.id}>{lista.nome}</option>
-                    ))}
-                  </select>
+              <span className="breadcrumb">NOVO ITEM</span>
+              <h2 className="page-title">Adicionar produto</h2>
+              
+              <div className="form-card-figma">
+                <div className="form-header">
+                  <div className="form-icon-bg blue">🛍️</div>
+                  <div>
+                    <h3>Detalhes do produto</h3>
+                    <p>Preencha as informações para salvar.</p>
+                  </div>
                 </div>
 
-                <div className="campo-grupo">
-                  <label>Nome do Produto:</label>
-                  <input type="text" value={nome} onChange={(e) => setNome(e.target.value)} required placeholder="Ex: Fechadura Eletrônica" />
+                <div className="form-body">
+                  <div className="campo-grupo">
+                    <label>Lista <span className="required">*</span></label>
+                    <select value={listaIdDestino} onChange={(e) => setListaIdDestino(e.target.value)} required>
+                      <option value="">Selecione uma lista</option>
+                      {listasCasa.length > 0 && (
+                        <optgroup label="🏠 Listas da Casa">
+                          {listasCasa.map(lista => <option key={lista.id} value={lista.id}>{lista.nome}</option>)}
+                        </optgroup>
+                      )}
+                      {listasMercado.length > 0 && (
+                        <optgroup label="🛒 Listas de Mercado">
+                          {listasMercado.map(lista => <option key={lista.id} value={lista.id}>{lista.nome}</option>)}
+                        </optgroup>
+                      )}
+                    </select>
+                  </div>
+
+                  <div className="campo-grupo">
+                    <label>Nome do produto <span className="required">*</span></label>
+                    <input type="text" value={nome} onChange={(e) => setNome(e.target.value)} required placeholder="Ex.: Arroz / Lâmpada" />
+                  </div>
+
+                  <div className="campo-grupo">
+                    <label>Link do produto</label>
+                    <div className="input-with-icon">
+                      <span>🔗</span>
+                      <input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://loja.com/produto" />
+                    </div>
+                  </div>
+
+                  <div className="form-row">
+                    <div className="campo-grupo">
+                      <label>Categoria</label>
+                      <input type="text" value={categoria} onChange={(e) => setCategoria(e.target.value)} placeholder="Ex.: Alimentos / Elétrica" />
+                    </div>
+                    <div className="campo-grupo">
+                      <label>Prioridade</label>
+                      <select value={prioridade} onChange={(e) => setPrioridade(e.target.value)}>
+                        <option value="Alta">Alta</option>
+                        <option value="Média">Média</option>
+                        <option value="Baixa">Baixa</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="campo-grupo">
-                  <label>Link do Produto:</label>
-                  <input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://..." />
+                <div className="form-footer">
+                  <button className="btn-secondary" onClick={() => { limparFormulario(); setTelaAtual('home'); }}>Cancelar</button>
+                  <button className="btn-primary" onClick={handleSalvarProduto}>➕ Salvar produto</button>
                 </div>
-
-                <div className="campo-grupo">
-                  <label>Categoria:</label>
-                  <input type="text" value={categoria} onChange={(e) => setCategoria(e.target.value)} placeholder="Ex: Segurança" />
-                </div>
-
-                <div className="campo-grupo">
-                  <label>Prioridade:</label>
-                  <select value={prioridade} onChange={(e) => setPrioridade(e.target.value)}>
-                    <option value="Alta">Alta</option>
-                    <option value="Média">Média</option>
-                    <option value="Baixa">Baixa</option>
-                  </select>
-                </div>
-
-                <button type="submit" className="btn-primary">Salvar Produto</button>
-              </form>
+              </div>
             </div>
           )}
-        </div>
 
+        </div>
       </main>
     </div>
   );
